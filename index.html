@@ -1,0 +1,361 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pastebin</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            min-height: 100vh;
+            background: #1a1a1a;
+            color: #fff;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+            padding: 20px;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+        h1 {
+            font-size: 28px;
+        }
+        .btn-group {
+            display: flex;
+            gap: 10px;
+        }
+        button {
+            padding: 8px 16px;
+            background: #333;
+            border: none;
+            border-radius: 4px;
+            color: #fff;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover {
+            background: #444;
+        }
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        input, select, textarea {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            background: #252525;
+            border: 1px solid #333;
+            border-radius: 4px;
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+        }
+        textarea {
+            height: 400px;
+            font-family: 'Courier New', monospace;
+            resize: vertical;
+        }
+        .save-btn {
+            width: 100%;
+            padding: 12px;
+        }
+        .paste-card {
+            display: flex;
+            padding: 15px;
+            background: #252525;
+            border: 1px solid #333;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            align-items: center;
+            gap: 15px;
+        }
+        .paste-content {
+            cursor: pointer;
+            flex: 1;
+        }
+        .paste-title {
+            font-size: 18px;
+            margin-bottom: 5px;
+        }
+        .paste-meta {
+            font-size: 13px;
+            color: #888;
+            margin-bottom: 8px;
+        }
+        .paste-preview {
+            font-size: 13px;
+            color: #aaa;
+            font-family: monospace;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .paste-actions {
+            display: flex;
+            gap: 8px;
+        }
+        .small-btn {
+            padding: 6px 10px;
+            background: transparent;
+            border: 1px solid #444;
+        }
+        .delete-btn {
+            color: #ff6b6b;
+        }
+        .view-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+        .view-title {
+            font-size: 22px;
+            margin-bottom: 5px;
+        }
+        .lua-box {
+            padding: 15px;
+            background: #252525;
+            border: 1px solid #333;
+            border-radius: 4px;
+            margin-bottom: 15px;
+        }
+        .lua-label {
+            font-size: 13px;
+            margin-bottom: 8px;
+            color: #aaa;
+        }
+        .lua-code {
+            font-size: 12px;
+            font-family: monospace;
+            word-break: break-all;
+        }
+        pre {
+            background: #0d0d0d;
+            padding: 15px;
+            border-radius: 4px;
+            overflow: auto;
+            font-size: 13px;
+            font-family: 'Courier New', monospace;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .empty {
+            text-align: center;
+            padding: 60px 20px;
+            color: #666;
+        }
+        .red-btn {
+            background: #ff6b6b;
+        }
+        .red-btn:hover {
+            background: #ff5252;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Pastebin</h1>
+            <div class="btn-group">
+                <button onclick="showCreate()">+ New</button>
+                <button onclick="showList()">Pastes (<span id="count">0</span>)</button>
+            </div>
+        </div>
+
+        <div id="createView" style="display:block;">
+            <input type="text" id="title" placeholder="Title">
+            <select id="language">
+                <option value="lua">Lua</option>
+                <option value="javascript">JavaScript</option>
+                <option value="python">Python</option>
+                <option value="html">HTML</option>
+                <option value="css">CSS</option>
+                <option value="text">Text</option>
+            </select>
+            <textarea id="content" placeholder="Your code here..."></textarea>
+            <button class="save-btn" onclick="savePaste()">Save</button>
+        </div>
+
+        <div id="listView" style="display:none;"></div>
+        <div id="viewView" style="display:none;"></div>
+    </div>
+
+    <script>
+        let pastes = [];
+        let currentView = 'create';
+        let selectedPaste = null;
+        let copiedType = '';
+
+        // Load pastes from localStorage
+        function loadPastes() {
+            const stored = localStorage.getItem('pastes');
+            if (stored) {
+                pastes = JSON.parse(stored);
+                pastes.sort((a, b) => b.time - a.time);
+            }
+            updateCount();
+        }
+
+        // Save pastes to localStorage
+        function storePastes() {
+            localStorage.setItem('pastes', JSON.stringify(pastes));
+            updateCount();
+        }
+
+        function updateCount() {
+            document.getElementById('count').textContent = pastes.length;
+        }
+
+        function savePaste() {
+            const title = document.getElementById('title').value.trim() || 'Untitled';
+            const content = document.getElementById('content').value.trim();
+            const language = document.getElementById('language').value;
+
+            if (!content) {
+                alert('Please enter some content');
+                return;
+            }
+
+            const paste = {
+                id: Date.now().toString(),
+                title,
+                content,
+                language,
+                time: Date.now()
+            };
+
+            pastes.unshift(paste);
+            storePastes();
+
+            document.getElementById('title').value = '';
+            document.getElementById('content').value = '';
+            showList();
+        }
+
+        function deletePaste(id) {
+            if (!confirm('Delete this paste?')) return;
+            pastes = pastes.filter(p => p.id !== id);
+            storePastes();
+            if (selectedPaste && selectedPaste.id === id) {
+                showList();
+            } else {
+                renderList();
+            }
+        }
+
+        function copyText(text, type) {
+            navigator.clipboard.writeText(text).then(() => {
+                copiedType = type;
+                if (currentView === 'view') renderView(selectedPaste);
+                setTimeout(() => {
+                    copiedType = '';
+                    if (currentView === 'view') renderView(selectedPaste);
+                }, 1500);
+            });
+        }
+
+        function getRawUrl(paste) {
+            const blob = new Blob([paste.content], { type: 'text/plain' });
+            return URL.createObjectURL(blob);
+        }
+
+        function showCreate() {
+            currentView = 'create';
+            document.getElementById('createView').style.display = 'block';
+            document.getElementById('listView').style.display = 'none';
+            document.getElementById('viewView').style.display = 'none';
+        }
+
+        function showList() {
+            currentView = 'list';
+            document.getElementById('createView').style.display = 'none';
+            document.getElementById('listView').style.display = 'block';
+            document.getElementById('viewView').style.display = 'none';
+            renderList();
+        }
+
+        function showView(paste) {
+            currentView = 'view';
+            selectedPaste = paste;
+            document.getElementById('createView').style.display = 'none';
+            document.getElementById('listView').style.display = 'none';
+            document.getElementById('viewView').style.display = 'block';
+            renderView(paste);
+        }
+
+        function renderList() {
+            const listView = document.getElementById('listView');
+            if (pastes.length === 0) {
+                listView.innerHTML = '<div class="empty">No pastes yet</div>';
+                return;
+            }
+
+            listView.innerHTML = pastes.map(p => `
+                <div class="paste-card">
+                    <div class="paste-content" onclick='showView(${JSON.stringify(p)})'>
+                        <div class="paste-title">${escapeHtml(p.title)}</div>
+                        <div class="paste-meta">${new Date(p.time).toLocaleString()} • ${p.language}</div>
+                        <div class="paste-preview">${escapeHtml(p.content)}</div>
+                    </div>
+                    <div class="paste-actions">
+                        <button class="small-btn" onclick='copyText("${getRawUrl(p)}", "url")'>🔗</button>
+                        <button class="small-btn delete-btn" onclick='deletePaste("${p.id}")'>✕</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderView(paste) {
+            const rawUrl = getRawUrl(paste);
+            const viewView = document.getElementById('viewView');
+            
+            const luaBox = paste.language === 'lua' ? `
+                <div class="lua-box">
+                    <div class="lua-label">Roblox usage:</div>
+                    <code class="lua-code">loadstring(game:HttpGet("${rawUrl}"))())</code>
+                </div>
+            ` : '';
+
+            viewView.innerHTML = `
+                <div class="view-header">
+                    <div>
+                        <div class="view-title">${escapeHtml(paste.title)}</div>
+                        <div class="paste-meta">${new Date(paste.time).toLocaleString()} • ${paste.language}</div>
+                    </div>
+                    <div class="btn-group">
+                        <button onclick='copyText(\`${escapeHtml(paste.content)}\`, "content")'>
+                            ${copiedType === 'content' ? '✓ Copied' : 'Copy'}
+                        </button>
+                        <button onclick='copyText("${rawUrl}", "url")'>
+                            ${copiedType === 'url' ? '✓ Copied' : 'Raw URL'}
+                        </button>
+                        <button class="red-btn" onclick='deletePaste("${paste.id}")'>Delete</button>
+                    </div>
+                </div>
+                ${luaBox}
+                <pre>${escapeHtml(paste.content)}</pre>
+            `;
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Initialize
+        loadPastes();
+    </script>
+</body>
+</html>
